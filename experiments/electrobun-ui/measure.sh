@@ -20,15 +20,16 @@ set -eu
 cd "$(dirname "$0")"
 app="$PWD/build/dev-macos-arm64/EBUI Panel Probe-dev.app/Contents/MacOS/launcher"
 
-# run_dir MODE: a fresh results/runs/<UTC timestamp>-<mode>/; a counter keeps two runs
-# started in the same second apart.
+# run_dir MODE: a fresh, absolute results/runs/<UTC timestamp>-<mode>/ (the launcher gets
+# it as EBUI_OUT, and its cwd is its own); a counter keeps two runs started in the same
+# second apart.
 run_dir() {
   mode=$1
   stamp=$(date -u +%Y%m%dT%H%M%SZ)
-  dir="results/runs/$stamp-$mode"
+  dir="$PWD/results/runs/$stamp-$mode"
   n=2
   while [ -e "$dir" ]; do
-    dir="results/runs/$stamp-$mode-$n"
+    dir="$PWD/results/runs/$stamp-$mode-$n"
     n=$((n + 1))
   done
   mkdir -p "$dir"
