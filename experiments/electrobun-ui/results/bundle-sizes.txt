@@ -1,0 +1,24 @@
+bundleWGPU=1
+  installed .app (unpacked, dev build): 20852 KiB
+  stable download (.app.tar.zst):       4998 KiB
+  Contents/MacOS:
+    bspatch                         512 KiB
+    launcher                        251 KiB
+    libasar.dylib                   721 KiB
+    libElectrobunCore.dylib         874 KiB
+    libElectrobunUI.dylib           883 KiB
+    libNativeWrapper.dylib         2121 KiB
+    libwebgpu_dawn.dylib           9070 KiB
+    main                           3875 KiB
+    zig-zstd                        885 KiB
+bundleWGPU=0
+  installed .app (unpacked, dev build): 10896 KiB
+  stable download (.app.tar.zst):       2527 KiB
+  Contents/MacOS:
+    bspatch                         512 KiB
+    launcher                        251 KiB
+    libasar.dylib                   721 KiB
+    libElectrobunCore.dylib         874 KiB
+    libNativeWrapper.dylib         2121 KiB
+    main                           3875 KiB
+    zig-zstd                        885 KiB
