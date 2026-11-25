@@ -115,24 +115,32 @@ in the middle of one UI launch, so that variant has 72 reopens instead of 75.
 | Electrobun UI, reopen after close | 72 | **15 ms** | 33 ms | 10 | 42 | 2 ms |
 
 Raw values, in run order, are in `experiments/electrobun-ui/results/summary-launch.md` (from
-`go run ./summarize results/launch.jsonl`). Almost all the webview's time is before its script runs: spawning
-WebContent and Networking, then loading the page. Rendering and painting take ~30 ms after that. Electrobun UI's
-first open is mostly the one-time attach: loading Dawn, creating the Metal device and the renderer. Dawn's device
-stays for the life of the process (`dawn_ctx`, `electrobun.zig:110-113`), so reopens cost only the window and
-one frame.
+`go run ./summarize results/launch.jsonl`). Almost all the webview's time is before its script runs: starting
+WebContent and Networking (when they weren't already running), then loading the page. Rendering and painting take
+~30 ms after that. Electrobun UI's first open is mostly the one-time attach: loading Dawn, creating the Metal
+device and the renderer. Dawn's device stays for the life of the process (`dawn_ctx`, `electrobun.zig:110-113`),
+so reopens cost only the window and one frame.
 
 Two single runs right after the first build (in a scratch log, not in the table) show the cost when nothing is
 cached on disk: the webview took 1,065 ms, and Electrobun UI 819 ms. 771 ms of that was the attach, which also
 started Metal's `MTLCompilerService` for the first shader compile (37 MB). That service never appeared again in the
 measured runs, since Metal caches compiled shaders.
 
-### WebKit cold: opens 3 minutes apart (`results/idle.jsonl`)
+### WebKit: opens 3 minutes apart (`results/idle.jsonl`)
 
 `./measure.sh idle 21 180` runs one launch per variant, side by side and offset by 90 s. Each opens the panel 21
-times, 3 minutes apart, and closes it in between. That's how it was reproduced. With the webview, WebKit's
-WebContent and Networking processes exit when the window closes. Its GPU process (~19–26 MB) stayed through most
-of the run. `helpersBefore` in each record shows that none of the WebKit processes were running at any webview
-open. So every webview open started WebKit's processes from scratch, after 3 minutes without them.
+times, 3 minutes apart, and closes it in between. With the webview, WebKit's WebContent and Networking processes
+exit when the window closes. Its GPU process (~19–26 MB) stayed through most of the run: `closedHelperNames` lists
+`com.apple.WebKit.GPU` after 19 of the 20 idle opens. `helpersBefore` was 1 in 13 of those 20 webview opens and 0 in
+the other 7, so a helper was usually already running when the panel opened. That helper was probably the GPU
+process, but the records cannot say: `helpersBefore` counts every newly seen process whose name contains
+`com.apple.WebKit.` or `MTLCompilerService`, whatever its type and whichever app started it (the UI variant ran
+beside the webview and also starts Metal's compiler service). It cannot show that WebContent and Networking were
+absent either, so it does not establish that every webview open started WebKit's processes from scratch. To
+establish a per-process cold start, a future run would have to record each helper's identity (pid, name, and owning
+app or parent) at every open, and tell the probe's own services apart from other apps' — here, from the UI variant
+running alongside. In the launch runs, `helpersBefore` was 1 at 69 of the 75 webview reopens (and 2–5 at the
+other 6), so a helper was present there too.
 
 **The display turned off part-way through the hour.** `pmset -g log` says "Display is turned off" at 16:04:51, and
 the webview's failures start a few minutes earlier, probably when the screen dimmed or locked. With nothing on
@@ -247,5 +255,5 @@ Revisit when **both** of these hold:
 1. Electrobun supports the UI engine from a Go main process: a Go binding in the SDK, or Go listed in the guide.
 2. Masks or SVG styling via CSS, and `appearance: none`, are supported.
 
-Revisit sooner if users report the multi-second cold opens seen here (2.8–2.9 s worst case) and KeepPanelLoaded's
+Revisit sooner if users report the multi-second opens seen here (2.8–2.9 s worst case) and KeepPanelLoaded's
 memory cost is unacceptable, or if the app moves to a Bun or Cottontail main process for other reasons.
