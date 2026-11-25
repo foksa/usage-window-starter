@@ -1,0 +1,12 @@
+launch 1/6 webview, load { 11.35 8.29 8.17 }
+launch 1/6 ui, load { 9.34 8.11 8.11 }
+launch 2/6 webview, load { 7.60 7.80 8.00 }
+launch 2/6 ui, load { 7.74 7.84 8.01 }
+launch 3/6 webview, load { 6.47 7.53 7.89 }
+launch 3/6 ui, load { 7.25 7.67 7.93 }
+launch 4/6 webview, load { 8.14 7.85 7.99 }
+launch 4/6 ui, load { 8.41 7.94 8.02 }
+launch 5/6 webview, load { 7.02 7.65 7.91 }
+launch 5/6 ui, load { 7.25 7.67 7.91 }
+launch 6/6 webview, load { 6.30 7.40 7.80 }
+launch 6/6 ui, load { 5.50 7.14 7.70 }
