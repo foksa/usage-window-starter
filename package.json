@@ -13,7 +13,7 @@
     "typecheck": "tsc --noEmit -p ."
   },
   "devDependencies": {
-    "@types/bun": "latest",
-    "typescript": "^5.7.2"
+    "@types/bun": "1.4.5",
+    "typescript": "5.9.3"
   }
 }
