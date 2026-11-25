@@ -24,3 +24,4 @@ recommendation. -->
 
 ## Ideas
 <!-- Parked: don't start without the owner. -->
+- Electrobun UI for the panel (T-2, `docs/research/electrobun-ui-panel.md`): about 3.5x faster first open (178 vs 632 ms median), but not adopted. Revisit when Electrobun's Go SDK binds the UI engine (`ebui_*`) and the panel's CSS gaps close. The WebKit-cold case is still unmeasured; the protocol is in `experiments/electrobun-ui/`.
