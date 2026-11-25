@@ -63,10 +63,12 @@
         "opus:high"
       ],
       "medium": [
-        "deepseek"
+        "deepseek",
+        "sonnet"
       ],
       "simple": [
-        "deepseek"
+        "deepseek",
+        "sonnet"
       ]
     }
   },
