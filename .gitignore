@@ -6,3 +6,8 @@ artifacts/
 *.tsbuildinfo
 .cottontail-tmp/
 .DS_Store
+.obor/state/
+.obor/drafts/
+.obor/local.json
+.task-run
+docs/reviews/

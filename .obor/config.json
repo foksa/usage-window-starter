@@ -1,0 +1,93 @@
+{
+  "version": 2,
+  "project": {
+    "name": "usage-window-starter",
+    "agent_prefix": "usag",
+    "task_id_pattern": "T-[0-9]+[a-z]?",
+    "terminal": "rex"
+  },
+  "lanes": {
+    "count": 2,
+    "dir": "../usage-window-starter-wt",
+    "task_branch": "task/{id}",
+    "links": [
+      ".claude/settings.json",
+      ".hutch"
+    ],
+    "setup": "bun install --frozen-lockfile",
+    "ready": "test -d node_modules"
+  },
+  "agents": {
+    "roles": {
+      "lead": "opus:high",
+      "integrator": "sonnet",
+      "reviewer": "terra:xhigh"
+    },
+    "confirmed": true,
+    "models": {
+      "opus": {
+        "kind": "claude",
+        "id": "opus"
+      },
+      "sonnet": {
+        "kind": "claude",
+        "id": "sonnet"
+      },
+      "haiku": {
+        "kind": "claude",
+        "id": "haiku"
+      },
+      "fable": {
+        "kind": "claude",
+        "id": "fable"
+      },
+      "deepseek": {
+        "kind": "opencode",
+        "id": "opencode-go/deepseek-v4.1-flash"
+      },
+      "terra": {
+        "kind": "codex",
+        "id": "gpt-6.1-terra"
+      },
+      "sol": {
+        "kind": "codex",
+        "id": "gpt-6.1-sol"
+      },
+      "luna": {
+        "kind": "codex",
+        "id": "gpt-6-luna"
+      }
+    },
+    "difficulty": {
+      "hard": [
+        "opus:high"
+      ],
+      "medium": [
+        "deepseek"
+      ],
+      "simple": [
+        "deepseek"
+      ]
+    }
+  },
+  "rules": {
+    "protected_files": []
+  },
+  "merge": {
+    "target_branch": "main",
+    "check": "bun run typecheck && sh scripts/go.sh test ./..."
+  },
+  "nightly": {
+    "at": "02:00",
+    "slow_check": null
+  },
+  "checks": {
+    "output": {
+      "summary": "[0-9]+ pass|[0-9]+ fail",
+      "failure": "error|FAIL|Expected|Received"
+    }
+  },
+  "reviews": {
+    "dir": "docs/reviews"
+  }
+}
