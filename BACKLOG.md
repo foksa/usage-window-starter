@@ -17,7 +17,7 @@ docs/decisions.md and delete the line. -->
 ## Open
 <!-- Work not dispatched yet, reminders, things waiting on someone (deferred work, review batches due). Delete when
 done. -->
-- 0.5.0 is out (2026-12-24, signed and notarized). Still to confirm on the owner's Mac: the in-app update signed → signed, the start-at-login line and Turn on, start at login after a reboot. Untested: the in-app update from an ad-hoc 0.4.0.
+- 0.5.0 is out (2026-12-24, signed and notarized). Confirmed on the owner's Mac: in-app update signed → signed, the start-at-login line, Turn on. Still open: start at login after a reboot, and whether it survives the update to 0.5.1. Untested: the in-app update from an ad-hoc 0.4.0.
 
 ## Concerns
 <!-- Systemic issues any agent raised (complexity, fragile dependencies, effort vs value, friction), each with a
