@@ -3,8 +3,7 @@
   "project": {
     "name": "usage-window-starter",
     "agent_prefix": "usag",
-    "task_id_pattern": "T-[0-9]+[a-z]?",
-    "terminal": "rex"
+    "task_id_pattern": "T-[0-9]+[a-z]?"
   },
   "lanes": {
     "count": 2,
@@ -70,6 +69,31 @@
         "deepseek",
         "sonnet"
       ]
+    },
+    "kinds": {
+      "claude": {
+        "args": [
+          "--permission-mode",
+          "auto"
+        ]
+      },
+      "codex": {
+        "args": [
+          "-s",
+          "workspace-write",
+          "-a",
+          "never",
+          "-c",
+          "check_for_update_on_startup=false",
+          "-c",
+          "history.persistence=none"
+        ]
+      },
+      "opencode": {
+        "args": [
+          "--auto"
+        ]
+      }
     }
   },
   "rules": {
