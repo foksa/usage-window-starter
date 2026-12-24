@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -142,6 +143,30 @@ func randomID() string {
 	return hex.EncodeToString(b)
 }
 
+// parseVersion reads "major.minor.patch"; anything else, such as a suffix, is not ok.
+func parseVersion(v string) (parsed [3]uint64, ok bool) {
+	parts := strings.Split(v, ".")
+	if len(parts) != len(parsed) {
+		return parsed, false
+	}
+	for i, part := range parts {
+		n, err := strconv.ParseUint(part, 10, 64)
+		if err != nil {
+			return parsed, false
+		}
+		parsed[i] = n
+	}
+	return parsed, true
+}
+
+// newer reports whether version a is higher than b. A version that doesn't parse is
+// never newer, and nothing is newer than it.
+func newer(a, b string) bool {
+	va, okA := parseVersion(a)
+	vb, okB := parseVersion(b)
+	return okA && okB && slices.Compare(va[:], vb[:]) > 0
+}
+
 func (u *Updater) validate(m *Manifest) error {
 	switch {
 	case m.SchemaVersion != 1:
@@ -151,6 +176,9 @@ func (u *Updater) validate(m *Manifest) error {
 	case !safeIdentity(m.Identifier) || !safeIdentity(m.Channel) || m.Version == "" || len(m.Version) > 256 ||
 		ctrlChars.MatchString(m.Version) || !safeHash.MatchString(m.Hash):
 		return errors.New("invalid update manifest: unsafe release metadata")
+	}
+	if _, ok := parseVersion(m.Version); !ok {
+		return fmt.Errorf("invalid update manifest: version %q is not major.minor.patch", m.Version)
 	}
 	f := m.Artifact.File
 	if len(f) <= len(".tar.zst") || len(f) > 1024 || !strings.HasSuffix(f, ".tar.zst") ||
@@ -162,9 +190,9 @@ func (u *Updater) validate(m *Manifest) error {
 
 // Result of a check.
 type Result struct {
-	Available bool
-	Ready     bool
-	Version   string
+	Available bool   // the latest release is newer than the running version
+	Ready     bool   // the waiting update is at least as new, so there's nothing to download
+	Version   string // the latest release
 }
 
 // Check fetches the release manifest. Dev builds never update.
@@ -201,10 +229,10 @@ func (u *Updater) Check(ctx context.Context) (Result, error) {
 		return Result{}, err
 	}
 	u.manifest = &m
-	if m.Hash == u.Info.Hash {
+	if !newer(m.Version, u.Info.Version) {
 		return Result{Version: m.Version}, nil
 	}
-	return Result{Available: true, Ready: u.preparedMatches(&m), Version: m.Version}, nil
+	return Result{Available: true, Ready: u.covers(&m), Version: m.Version}, nil
 }
 
 func get(ctx context.Context, rawURL string) (io.ReadCloser, error) {
@@ -267,20 +295,43 @@ func (u *Updater) channelRoot() (string, error) {
 	return modern, nil
 }
 
-func (u *Updater) preparedMatches(m *Manifest) bool {
-	root, err := u.channelRoot()
+// prepared reads the waiting update and checks that it can be installed: it's for this
+// app, newer than the running version, and its archive is there.
+func (u *Updater) prepared() (p preparedUpdate, root string, err error) {
+	root, err = u.channelRoot()
 	if err != nil {
-		return false
+		return p, "", err
 	}
 	data, err := os.ReadFile(filepath.Join(root, "self-extraction", preparedFile))
 	if err != nil {
-		return false
+		return p, "", fmt.Errorf("no prepared update: %w", err)
 	}
-	var p preparedUpdate
-	if json.Unmarshal(data, &p) != nil {
-		return false
+	if err := json.Unmarshal(data, &p); err != nil {
+		return p, "", err
 	}
-	return p.Hash == m.Hash && p.Version == m.Version && p.ArtifactFile == m.Artifact.File && exists(p.RetainedTarPath)
+	if p.Identifier != u.Info.Identifier || p.Channel != u.Info.Channel || !safeHash.MatchString(p.Hash) ||
+		p.RetainedTarPath != filepath.Join(root, "self-extraction", p.Hash+".tar") || !exists(p.RetainedTarPath) {
+		return p, "", errors.New("prepared update doesn't match this app")
+	}
+	if !newer(p.Version, u.Info.Version) {
+		return p, "", fmt.Errorf("prepared update %s is not newer than %s", p.Version, u.Info.Version)
+	}
+	return p, root, nil
+}
+
+// Waiting is the version of the downloaded update that Apply would install, or "".
+func (u *Updater) Waiting() string {
+	p, _, err := u.prepared()
+	if err != nil {
+		return ""
+	}
+	return p.Version
+}
+
+// covers reports whether the waiting update is at least as new as m.
+func (u *Updater) covers(m *Manifest) bool {
+	waiting := u.Waiting()
+	return waiting != "" && !newer(m.Version, waiting)
 }
 
 func writeJSONAtomic(path string, v any, mode os.FileMode) error {
@@ -293,13 +344,14 @@ func writeJSONAtomic(path string, v any, mode os.FileMode) error {
 }
 
 // Download fetches and decompresses the full bundle for the manifest from the last
-// Check, then records it as prepared.
+// Check, then records it as prepared. Until then the update that was waiting stays
+// as it is, so it can still be installed if this fails.
 func (u *Updater) Download(ctx context.Context) error {
 	m := u.manifest
-	if m == nil || m.Hash == u.Info.Hash {
+	if m == nil || !newer(m.Version, u.Info.Version) {
 		return errors.New("no update to download")
 	}
-	if u.preparedMatches(m) {
+	if u.covers(m) {
 		return nil
 	}
 	root, err := u.channelRoot()
@@ -389,24 +441,9 @@ func copyFile(src, dst string, mode os.FileMode) error {
 // this app to exit, swaps the bundle and relaunches it. The caller must quit right
 // after a nil return.
 func (u *Updater) Apply() error {
-	root, err := u.channelRoot()
+	p, root, err := u.prepared()
 	if err != nil {
 		return err
-	}
-	data, err := os.ReadFile(filepath.Join(root, "self-extraction", preparedFile))
-	if err != nil {
-		return fmt.Errorf("no prepared update: %w", err)
-	}
-	var p preparedUpdate
-	if err := json.Unmarshal(data, &p); err != nil {
-		return err
-	}
-	if p.Hash == u.Info.Hash {
-		return errors.New("already on the latest version")
-	}
-	if p.Identifier != u.Info.Identifier || p.Channel != u.Info.Channel || !safeHash.MatchString(p.Hash) ||
-		p.RetainedTarPath != filepath.Join(root, "self-extraction", p.Hash+".tar") || !exists(p.RetainedTarPath) {
-		return errors.New("prepared update doesn't match this app")
 	}
 	exe, err := os.Executable()
 	if err != nil {

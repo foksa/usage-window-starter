@@ -51,10 +51,10 @@ One-time setup:
 
 Each release:
 1. Bump `app.version` in `electrobun.config.ts` and `package.json`, then commit.
-2. To try the signed build first, run `bun run release --no-publish` and install the DMG it leaves in `artifacts/`. Until the release is published, that copy offers the last published version as an update; don't install it.
+2. To try the signed build first, run `bun run release --no-publish` and install the DMG it leaves in `artifacts/`.
 3. Push, then run `bun run release`. It runs `sign-check` and the tests, builds, signs and notarizes the stable app, and publishes `artifacts/*` as GitHub release `v<version>` with `gh`. Before publishing, it checks the signature and the notarization ticket of the DMG, the app inside it, and the app in the update archive, and stops if any of them fails.
 
-Installed apps fetch `stable-macos-arm64-update.json` from the latest release (`release.baseUrl`), download the full app, and hand it to Electrobun's native update helper, which replaces the app and restarts it. Dev builds never update.
+Installed apps fetch `stable-macos-arm64-update.json` from the latest release (`release.baseUrl`), download the full app, and hand it to Electrobun's native update helper, which replaces the app and restarts it. Only a higher `major.minor.patch` counts as an update. The daily check goes on while a downloaded update waits to be installed, and **Install** looks for a newer version first, so you never have to install an old one on the way. Dev builds never update.
 
 ## CLI
 A dev tool for checking things without the app, for example what the parser sees after a CLI update. It's the same binary with a subcommand, and it shares the same config and state. `bun run status` (or `sh scripts/go.sh run ./src/go status`) shows each provider's 5h and weekly usage and whether it would start a session now; `start <claude|codex>` sends a start message now (through the running app, when there is one, so its state stays current); `models` lists the models you can pick. The built app's binary works too: `"<app>/Contents/MacOS/main" status`.
