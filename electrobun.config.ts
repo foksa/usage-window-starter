@@ -7,7 +7,7 @@ export default {
   app: {
     name: "Usage Window Starter",
     identifier: "dev.foksa.usage-window-starter",
-    version: "0.5.0",
+    version: "0.5.1",
   },
   runtime: {
     // It's a menu bar app: closing the settings window must not quit it.
