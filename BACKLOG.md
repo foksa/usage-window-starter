@@ -17,10 +17,13 @@ docs/decisions.md and delete the line. -->
 ## Open
 <!-- Work not dispatched yet, reminders, things waiting on someone (deferred work, review batches due). Delete when
 done. -->
+- First signed release: the owner tries `bun run release --no-publish` (Gatekeeper via a browser download, a check, a notification, start at login across the ad-hoc → signed switch), then bump the version (0.5.0 with T-5 and T-6) and release. After it: test the in-app update from ad-hoc 0.4.0, and fix the outdated comment at `src/go/loginitem.go:33-35`.
 
 ## Concerns
 <!-- Systemic issues any agent raised (complexity, fragile dependencies, effort vs value, friction), each with a
 recommendation. -->
+- The updater installs what the manifest points to without checking a signature or checksum (`src/go/updater/updater.go:297-357`, T-6). Recommendation: once releases are signed, a small task that requires our Developer ID before installing.
+- Hutch refuses a symlinked `.hutch`, so no lane can run `bun run build` or a sync, and a sync changes the main checkout (T-1, T-6). Recommendation: give each lane a real `.hutch`.
 
 ## Ideas
 <!-- Parked: don't start without the owner. -->
