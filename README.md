@@ -35,8 +35,24 @@ bun run typecheck  # the TypeScript views
 Hutch installs to `~/.hutch/bin`. Run `hutch electrobun sync` once after cloning to create the `.hutch/devkit` types.
 
 ## Release
-1. Bump `app.version` in `electrobun.config.ts` and `package.json`, then commit and push.
-2. Run `bun run release`. It runs the tests, builds the stable app, and publishes `artifacts/*` as GitHub release `v<version>` with `gh`.
+Releases are signed with a Developer ID certificate and notarized by Apple. Only `bun run release` signs; `bun run dev` and `bun run build` need no certificate.
+
+One-time setup:
+1. Install a **Developer ID Application** certificate with its private key in the login keychain. `security find-identity -v -p codesigning` shows its full name.
+2. In App Store Connect, under **Users and Access > Integrations**, create a team API key and download its `.p8` file. Keep the file outside the repo and run `chmod 600` on it.
+3. Create `~/.config/usage-window-starter/release.env`, run `chmod 600` on it too, and fill in your values:
+   ```sh
+   ELECTROBUN_DEVELOPER_ID="Developer ID Application: Your Name (TEAMID)"
+   ELECTROBUN_APPLEAPIKEYPATH="$HOME/path/to/AuthKey_KEYID.p8"
+   ELECTROBUN_APPLEAPIKEY="KEYID"
+   ELECTROBUN_APPLEAPIISSUER="ISSUER-UUID"
+   ```
+4. Run `bun run sign-check`. It says what is missing, or that everything is ready. It signs and submits nothing.
+
+Each release:
+1. Bump `app.version` in `electrobun.config.ts` and `package.json`, then commit.
+2. To try the signed build first, run `bun run release --no-publish` and install the DMG it leaves in `artifacts/`. Until the release is published, that copy offers the last published version as an update; don't install it.
+3. Push, then run `bun run release`. It runs `sign-check` and the tests, builds, signs and notarizes the stable app, and publishes `artifacts/*` as GitHub release `v<version>` with `gh`. Before publishing, it checks the signature and the notarization ticket of the DMG, the app inside it, and the app in the update archive, and stops if any of them fails.
 
 Installed apps fetch `stable-macos-arm64-update.json` from the latest release (`release.baseUrl`), download the full app, and hand it to Electrobun's native update helper, which replaces the app and restarts it. Dev builds never update.
 

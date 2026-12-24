@@ -8,6 +8,7 @@
     "dev": "hutch run dev",
     "build": "hutch run build",
     "release": "sh scripts/release.sh",
+    "sign-check": "sh scripts/sign-check.sh",
     "status": "sh scripts/go.sh run ./src/go status",
     "test": "sh scripts/go.sh test ./...",
     "typecheck": "tsc --noEmit -p ."
