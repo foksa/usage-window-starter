@@ -18,6 +18,7 @@ docs/decisions.md and delete the line. -->
 <!-- Work not dispatched yet, reminders, things waiting on someone (deferred work, review batches due). Delete when
 done. -->
 - First signed release: the owner tries `bun run release --no-publish` (Gatekeeper via a browser download, a check, a notification, start at login across the ad-hoc → signed switch), then bump the version (0.5.0 with T-5 and T-6) and release. After it: test the in-app update from ad-hoc 0.4.0, and fix the outdated comment at `src/go/loginitem.go:33-35`.
+- Start at login is lost in the ad-hoc → signed switch: seen on the owner's Mac 2026-12-24 (`login-item status`: not found on the signed build). 0.4.0 never stored the choice, so the new version cannot tell who had it on; a silent loss means the app stops starting after a reboot. Proposed for 0.5.0, waiting for the owner: a one-time line in the panel with a Turn on button. At least: a line in the release notes.
 
 ## Concerns
 <!-- Systemic issues any agent raised (complexity, fragile dependencies, effort vs value, friction), each with a
