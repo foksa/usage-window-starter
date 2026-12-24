@@ -18,6 +18,8 @@ docs/decisions.md and delete the line. -->
 <!-- Work not dispatched yet, reminders, things waiting on someone (deferred work, review batches due). Delete when
 done. -->
 - 0.5.0 is out (2026-12-24, signed and notarized). Confirmed on the owner's Mac: in-app update signed → signed, the start-at-login line, Turn on. Still open: start at login after a reboot, and whether it survives the update to 0.5.1. Untested: the in-app update from an ad-hoc 0.4.0.
+- Superseded update archives are never removed: about 14 MB in Application Support `self-extraction/` for each skipped version (T-9 report, RV-4). Small follow-up after 0.5.1: delete archives that belong to neither the running build nor the waiting update.
+- Clicking Install hides the panel, so a newer download that starts then is not visible (T-9 report). Consider keeping it open.
 
 ## Concerns
 <!-- Systemic issues any agent raised (complexity, fragile dependencies, effort vs value, friction), each with a
