@@ -151,6 +151,7 @@ func newReleaseServer(t *testing.T, running string) *releaseServer {
 	}))
 	t.Cleanup(srv.Close)
 	s.u.Info.Version, s.u.Info.BaseURL, s.u.exeDir = running, srv.URL, t.TempDir()
+	s.u.signatures = &fakeSignatures{team: testTeam}
 	s.zstd(t, `cp "$3" "$5"`)
 	return s
 }

@@ -86,6 +86,7 @@ func newUpdates(bundle electrobun.BundlePaths, onChange func()) *Updates {
 	up.u, up.info = u, u.Info
 	core.AppVersion = u.Info.Version
 	u.HelperLog = filepath.Join(core.HomeDir, "update-helper.log")
+	u.Log = core.Log
 	return up
 }
 
