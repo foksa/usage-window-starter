@@ -421,6 +421,51 @@ func TestOldLoginAgentsAreRemoved(t *testing.T) {
 	}
 }
 
+func TestStartNotifications(t *testing.T) {
+	cases := []struct {
+		name         string
+		after        Snapshot
+		startErr     error
+		wantNotified int
+		wantDecision Reason
+	}{
+		{"active confirmed", activeSnap, nil, 0, ReasonActive},
+		{"start not confirmed", idleSnap, nil, 0, ReasonStartUnconfirmed},
+		{"failed start", activeSnap, errors.New("model unavailable"), 1, ReasonIdle},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			store := setup(t)
+			oldNotifier := Notifier
+			t.Cleanup(func() { Notifier = oldNotifier })
+			var notifications []string
+			Notifier = func(title, message string) {
+				notifications = append(notifications, message)
+			}
+			var checks int32
+			Check[Codex] = func(Config) (Snapshot, error) {
+				if atomic.AddInt32(&checks, 1) == 1 {
+					return idleSnap, nil
+				}
+				return tc.after, nil
+			}
+			Start[Codex] = func(Config) (string, error) {
+				if tc.startErr != nil {
+					return "", tc.startErr
+				}
+				return "ok", nil
+			}
+			NewScheduler(store, nil).RunDue(true, nowMs())
+			if len(notifications) != tc.wantNotified {
+				t.Fatalf("notifications = %d (%v), want %d", len(notifications), notifications, tc.wantNotified)
+			}
+			if got := store.Provider(Codex).LastDecision; got != tc.wantDecision {
+				t.Fatalf("LastDecision = %q, want %q", got, tc.wantDecision)
+			}
+		})
+	}
+}
+
 func TestStartNowReportsResult(t *testing.T) {
 	store := setup(t)
 	var checks int32

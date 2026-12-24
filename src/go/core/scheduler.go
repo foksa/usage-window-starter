@@ -177,13 +177,10 @@ func TickProvider(ctx context.Context, p Provider, cfg Config, st *ProviderState
 			return err
 		}
 		st.LastSnapshot = &after
-		msg := fmt.Sprintf("%s start message sent, but no active session reported yet", Label[p])
 		if after.FiveHour.Active {
 			st.LastDecision = ReasonActive
-			msg = fmt.Sprintf("%s 5h session started — resets %s", Label[p], FmtTime(after.FiveHour.ResetsAt))
 		}
 		Log("provider", p, "event", "start", "model", cfg.Model(p), "reply", reply, "fiveHour", after.FiveHour)
-		Notify("Usage Window Starter", msg)
 		return nil
 	}()
 	if err == nil {
