@@ -22,7 +22,6 @@ done. -->
 ## Concerns
 <!-- Systemic issues any agent raised (complexity, fragile dependencies, effort vs value, friction), each with a
 recommendation. -->
-- The updater installs what the manifest points to without checking a signature or checksum (`src/go/updater/updater.go:297-357`, T-6). Recommendation: once releases are signed, a small task that requires our Developer ID before installing.
 - Hutch refuses a symlinked `.hutch`, so no lane can run `bun run build` or a sync, and a sync changes the main checkout (T-1, T-6). Recommendation: give each lane a real `.hutch`.
 
 ## Ideas
