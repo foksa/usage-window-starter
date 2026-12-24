@@ -50,13 +50,28 @@ export interface PanelState {
   autoStart: boolean;
   /** outside active hours: nothing is checked or started */
   resting: boolean;
+  /** one-time notice that start at login was lost when the app was re-signed */
+  loginHint: boolean;
+  /** why turning start at login on failed; empty when none */
+  loginHintError: string;
   appVersion: string;
   activeFrom: string | null;
   update: { phase: UpdatePhase; version: string };
 }
 
 export type PanelAction =
-  | { name: "check" | "toggleAuto" | "settings" | "log" | "updateCheck" | "updateInstall" | "quit" }
+  | {
+      name:
+        | "check"
+        | "toggleAuto"
+        | "loginTurnOn"
+        | "loginDismiss"
+        | "settings"
+        | "log"
+        | "updateCheck"
+        | "updateInstall"
+        | "quit";
+    }
   | { name: "start"; provider: Provider };
 
 export type PanelRPC = {

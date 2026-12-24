@@ -54,15 +54,65 @@ type panelProvider struct {
 }
 
 type panelStatePayload struct {
-	Providers  []panelProvider `json:"providers"`
-	AutoStart  bool            `json:"autoStart"`
-	Resting    bool            `json:"resting"`
-	AppVersion string          `json:"appVersion"`
-	ActiveFrom *string         `json:"activeFrom"`
-	Update     struct {
+	Providers      []panelProvider `json:"providers"`
+	AutoStart      bool            `json:"autoStart"`
+	Resting        bool            `json:"resting"`
+	LoginHint      bool            `json:"loginHint"`
+	LoginHintError string          `json:"loginHintError"`
+	AppVersion     string          `json:"appVersion"`
+	ActiveFrom     *string         `json:"activeFrom"`
+	Update         struct {
 		Phase   updatePhase `json:"phase"`
 		Version string      `json:"version"`
 	} `json:"update"`
+}
+
+// loginHint is the one-time "Start at login is off" line: decided at startup and
+// kept until handled (Turn on succeeded, dismissed, or switched on in Settings).
+var loginHint struct {
+	mu   sync.Mutex
+	show bool
+	err  string
+}
+
+// decideLoginHint runs once at startup, before OpenStore creates config.json.
+func decideLoginHint() {
+	_, statErr := os.Stat(core.ConfigFile)
+	d := core.DecideLoginHint(
+		core.LoginHintDone(),
+		core.AppBundlePath() != "",
+		core.AppVersion,
+		!os.IsNotExist(statErr),
+		isLaunchAtLogin(),
+	)
+	if d.Mark {
+		writeLoginHintDone()
+	}
+	loginHint.mu.Lock()
+	loginHint.show = d.Show
+	loginHint.err = ""
+	loginHint.mu.Unlock()
+}
+
+func writeLoginHintDone() {
+	if err := core.MarkLoginHintDone(); err != nil {
+		core.Log("event", "login-hint-marker-error", "error", err.Error())
+	}
+}
+
+// markLoginHintHandled writes the marker and removes the line for this run.
+func markLoginHintHandled() {
+	writeLoginHintDone()
+	loginHint.mu.Lock()
+	loginHint.show = false
+	loginHint.err = ""
+	loginHint.mu.Unlock()
+}
+
+func loginHintState() (bool, string) {
+	loginHint.mu.Lock()
+	defer loginHint.mu.Unlock()
+	return loginHint.show, loginHint.err
 }
 
 func panelState() panelStatePayload {
@@ -83,6 +133,7 @@ func panelState() panelStatePayload {
 	s.AutoStart = cfg.AutoStart
 	s.AppVersion = core.AppVersion
 	s.Resting = !core.InActiveHours(cfg.ActiveHours, time.Now().UnixMilli())
+	s.LoginHint, s.LoginHintError = loginHintState()
 	if cfg.ActiveHours != nil {
 		s.ActiveFrom = &cfg.ActiveHours.Start
 	}
@@ -319,6 +370,20 @@ func onPanelAction(raw json.RawMessage) {
 		if cfg.AutoStart {
 			app.scheduler.RunDue(true, time.Now().UnixMilli())
 		}
+	case "loginTurnOn":
+		if err := setLaunchAtLogin(true); err != nil {
+			core.Log("event", "login-item-error", "error", err.Error())
+			loginHint.mu.Lock()
+			loginHint.show = true
+			loginHint.err = err.Error()
+			loginHint.mu.Unlock()
+		} else {
+			markLoginHintHandled()
+		}
+		refreshTray()
+	case "loginDismiss":
+		markLoginHintHandled()
+		refreshTray()
 	case "settings":
 		hidePanel()
 		openSettings()

@@ -126,6 +126,9 @@ func settingsHandlers() *rpcHandlers {
 				if err != nil {
 					return okResult{Error: err.Error()}, nil
 				}
+				if p.LaunchAtLogin {
+					markLoginHintHandled()
+				}
 				// Model or path changes should clear stale errors and be tried on the next check.
 				refreshTray()
 				syncPanelLoaded()

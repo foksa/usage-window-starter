@@ -113,6 +113,12 @@ function render(s: PanelState | null = state) {
   resting.hidden = !s.resting;
   resting.textContent = `Resting until ${s.activeFrom} — no checks outside active hours`;
 
+  $("loginHint").hidden = !s.loginHint;
+  const loginHintError = $("loginHintError");
+  loginHintError.hidden = !s.loginHintError;
+  loginHintError.textContent = s.loginHintError;
+  loginHintError.title = s.loginHintError;
+
   $<HTMLInputElement>("autoStart").checked = s.autoStart;
   $("version").textContent = s.appVersion === "dev" ? "dev" : `v${s.appVersion}`;
   $("check").classList.toggle("spin", s.providers.some((p) => p.busy));
