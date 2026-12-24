@@ -95,8 +95,12 @@ type Updater struct {
 	exeDir string
 	// HelperLog, if set, receives the native update helper's output.
 	HelperLog string
+	// Log, if set, receives events worth a line in the app's log, as key-value pairs.
+	Log func(kv ...any)
 
-	manifest *Manifest
+	signatures signatures
+	start      func(*exec.Cmd) error // startDetached; tests start nothing
+	manifest   *Manifest
 }
 
 // New reads version.json from the app bundle's Resources folder.
@@ -105,7 +109,7 @@ func New(exeDir, resourcesDir string) (*Updater, error) {
 	if err != nil {
 		return nil, err
 	}
-	u := &Updater{exeDir: exeDir}
+	u := &Updater{exeDir: exeDir, signatures: codesign{}, start: startDetached}
 	if err := json.Unmarshal(data, &u.Info); err != nil {
 		return nil, fmt.Errorf("version.json: %w", err)
 	}
@@ -344,8 +348,8 @@ func writeJSONAtomic(path string, v any, mode os.FileMode) error {
 }
 
 // Download fetches and decompresses the full bundle for the manifest from the last
-// Check, then records it as prepared. Until then the update that was waiting stays
-// as it is, so it can still be installed if this fails.
+// Check, then records it as prepared if it's signed by this app's developer. Until then
+// the update that was waiting stays as it is, so it can still be installed if this fails.
 func (u *Updater) Download(ctx context.Context) error {
 	m := u.manifest
 	if m == nil || !newer(m.Version, u.Info.Version) {
@@ -400,6 +404,9 @@ func (u *Updater) Download(ctx context.Context) error {
 	if st, err := os.Stat(tarPartial); err != nil || st.Size() == 0 {
 		return errors.New("decompressed update archive is empty")
 	}
+	if err := u.verifyUpdate(ctx, tarPartial, m.Version); err != nil {
+		return err
+	}
 	if err := os.Rename(tarPartial, retained); err != nil {
 		return err
 	}
@@ -439,11 +446,16 @@ func copyFile(src, dst string, mode os.FileMode) error {
 
 // Apply hands the prepared update to Electrobun's native helper, which waits for
 // this app to exit, swaps the bundle and relaunches it. The caller must quit right
-// after a nil return.
+// after a nil return. An update that isn't signed by this app's developer is deleted
+// instead, so the next check downloads it afresh.
 func (u *Updater) Apply() error {
 	p, root, err := u.prepared()
 	if err != nil {
 		return err
+	}
+	// Download checked it too, but an older version of the app may have recorded it.
+	if err := u.verifyUpdate(context.Background(), p.RetainedTarPath, p.Version); err != nil {
+		return errors.Join(err, os.Remove(filepath.Join(root, "self-extraction", preparedFile)), os.Remove(p.RetainedTarPath))
 	}
 	exe, err := os.Executable()
 	if err != nil {
@@ -483,7 +495,6 @@ func (u *Updater) Apply() error {
 		return err
 	}
 	cmd := exec.Command(helper, "--apply-update", planPath, "--quiet")
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if u.HelperLog != "" {
 		if f, err := os.OpenFile(u.HelperLog, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644); err == nil {
 			fmt.Fprintf(f, "--- %s apply %s -> %s (%s)\n", time.Now().Format(time.RFC3339), u.Info.Version, p.Version, tx)
@@ -491,13 +502,22 @@ func (u *Updater) Apply() error {
 			defer f.Close() // the child keeps its own copy
 		}
 	}
-	if err := cmd.Start(); err != nil {
+	if err := u.start(cmd); err != nil {
 		os.Remove(planPath)
 		os.Remove(helper)
 		return fmt.Errorf("failed to start update helper: %w", err)
 	}
+	_ = u.start(exec.Command("/bin/sh", "-c", relaunchScript, "relaunch", plan.ResultPath, bundle))
+	return nil
+}
+
+// startDetached starts a process that keeps running after this app quits.
+func startDetached(cmd *exec.Cmd) error {
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
 	_ = cmd.Process.Release()
-	startRelauncher(plan.ResultPath, bundle)
 	return nil
 }
 
@@ -508,14 +528,6 @@ const relaunchScript = `result="$1"; app="$2"; i=0
 while [ ! -s "$result" ] && [ $i -lt 180 ]; do sleep 1; i=$((i+1)); done
 sleep 3
 pgrep -f "$app/Contents/MacOS/main" >/dev/null || /usr/bin/open "$app"`
-
-func startRelauncher(resultPath, bundle string) {
-	cmd := exec.Command("/bin/sh", "-c", relaunchScript, "relaunch", resultPath, bundle)
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	if cmd.Start() == nil {
-		_ = cmd.Process.Release()
-	}
-}
 
 // NativeResult is what Electrobun's update helper writes after an install attempt.
 type NativeResult struct {
