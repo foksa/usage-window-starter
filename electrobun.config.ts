@@ -1,5 +1,8 @@
 import type { ElectrobunConfig } from "electrobun";
 
+// Only scripts/release.sh sets this. Without it, builds are ad-hoc signed and need no certificate.
+const signed = Boolean(process.env.ELECTROBUN_DEVELOPER_ID);
+
 export default {
   app: {
     name: "Usage Window Starter",
@@ -35,6 +38,8 @@ export default {
     mac: {
       bundleCEF: false,
       createDmg: true,
+      codesign: signed,
+      notarize: signed,
     },
   },
   release: {
