@@ -97,7 +97,19 @@
     }
   },
   "rules": {
-    "protected_files": []
+    "protected_files": [],
+    "deny_commands": [
+      {
+        "match": "^(?:xcrun(?: --?[^ ]+)* )?codesign(?: [^ ]+)* (?:-[A-Za-z]*s[A-Za-z]*|--sign)(?:[ =]|$)",
+        "alone": true,
+        "message": "signing with the owner's Developer ID is the owner's (bun run release); agents may only verify (codesign --verify, -dv)"
+      },
+      {
+        "match": "^(?:xcrun(?: --?[^ ]+)* )?notarytool (?:submit|store-credentials)(?: |$)",
+        "alone": true,
+        "message": "notarizing with the owner's key is the owner's (bun run release); agents may only read (notarytool info, history, log)"
+      }
+    ]
   },
   "merge": {
     "target_branch": "main",
