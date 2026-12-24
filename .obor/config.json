@@ -108,6 +108,11 @@
         "match": "^(?:xcrun(?: --?[^ ]+)* )?notarytool (?:submit|store-credentials)(?: |$)",
         "alone": true,
         "message": "notarizing with the owner's key is the owner's (bun run release); agents may only read (notarytool info, history, log)"
+      },
+      {
+        "match": "^(?:(?:(?:sh|bash|zsh|dash)(?: -[a-mo-zA-Z]+)* )?(?:[^ ]*/)?release\\.sh|(?:bun|npm|pnpm|yarn)(?: --?[^ ]+)*(?: run)?(?: --?[^ ]+)* release)(?: |$)",
+        "alone": true,
+        "message": "the release script signs and publishes with the owner's Developer ID: it is the owner's (sh -n scripts/release.sh and bun run sign-check are open)"
       }
     ]
   },
