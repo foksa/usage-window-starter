@@ -17,7 +17,7 @@ docs/decisions.md and delete the line. -->
 ## Open
 <!-- Work not dispatched yet, reminders, things waiting on someone (deferred work, review batches due). Delete when
 done. -->
-- First signed release: the owner tries `bun run release --no-publish` (Gatekeeper via a browser download, a check, a notification, start at login across the ad-hoc → signed switch), then bump the version (0.5.0 with T-5 and T-6) and release. After it: test the in-app update from ad-hoc 0.4.0, and fix the outdated comment at `src/go/loginitem.go:33-35`.
+- First signed release: the owner tries `bun run release --no-publish` (Gatekeeper via a browser download, a check, a notification, start at login across the ad-hoc → signed switch), then bump the version (0.5.0 with T-5 and T-6) and release. After it: test the in-app update from ad-hoc 0.4.0.
 
 ## Concerns
 <!-- Systemic issues any agent raised (complexity, fragile dependencies, effort vs value, friction), each with a
