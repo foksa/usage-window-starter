@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"sync"
@@ -16,9 +17,10 @@ import (
 // checkEvery is how often to look for a new release in the background.
 const checkEvery = 24 * time.Hour
 
-// Updates checks GitHub Releases (release.baseUrl in electrobun.config.ts) and
-// downloads a new version in the background. Installing waits for the user, since
-// it restarts the app.
+// installCheckLimit is how long a click on Install waits for the check for a newer
+// version before it installs the one that's waiting.
+const installCheckLimit = 10 * time.Second
+
 // updatePhase is where the updater is; the value is what the panel gets.
 type updatePhase string
 
@@ -31,42 +33,81 @@ const (
 	updateError       updatePhase = "error"
 )
 
+// updateSource is what Updates needs from *updater.Updater; tests use a fake.
+type updateSource interface {
+	Check(context.Context) (updater.Result, error)
+	Download(context.Context) error
+	Waiting() string
+	Apply() error
+	NewResult() (*updater.NativeResult, error)
+}
+
+// Updates checks GitHub Releases (release.baseUrl in electrobun.config.ts) and
+// downloads a new version in the background. Installing waits for the user, since
+// it restarts the app.
 type Updates struct {
-	mu        sync.Mutex
-	u         *updater.Updater
-	phase     updatePhase
-	version   string
-	err       string
-	lastCheck time.Time
-	onChange  func()
+	u        updateSource      // nil when version.json can't be read
+	info     updater.LocalInfo // the running build
+	onChange func()
+	notify   func(title, message string)
+	// Installing stops the scheduler, then quits; a failed install runs it again.
+	stopScheduler, runScheduler, quit func()
+
+	mu         sync.Mutex
+	waiting    string     // the downloaded version that Install offers, or ""
+	look       *updateRun // the check and download in progress, or nil
+	installing bool       // from the click on Install until the app quits or it fails
+	failed     bool       // the last check, download or install failed
+	lastCheck  time.Time
+}
+
+// updateRun is one check and, for a newer version, its download.
+type updateRun struct {
+	ctx         context.Context // for the check only
+	cancelCheck context.CancelCauseFunc
+	done        chan struct{}
+	manual      bool   // the user asked, so also report "up to date" and errors
+	downloading string // the version being downloaded, or "" during the check
 }
 
 func newUpdates(bundle electrobun.BundlePaths, onChange func()) *Updates {
-	u, err := updater.New(bundle.ExeDir, bundle.ResourcesDir)
-	up := &Updates{u: u, phase: updateIdle, onChange: onChange}
-	if err != nil {
-		up.err = err.Error()
-	} else {
-		core.AppVersion = u.Info.Version
-		u.HelperLog = filepath.Join(core.HomeDir, "update-helper.log")
+	up := &Updates{
+		onChange:      onChange,
+		notify:        core.Notify,
+		stopScheduler: func() { app.scheduler.Stop() }, // created after this
+		runScheduler:  func() { app.scheduler.Run() },
+		quit:          quit,
 	}
+	u, err := updater.New(bundle.ExeDir, bundle.ResourcesDir)
+	if err != nil {
+		up.failed = true
+		return up
+	}
+	up.u, up.info = u, u.Info
+	core.AppVersion = u.Info.Version
+	u.HelperLog = filepath.Join(core.HomeDir, "update-helper.log")
 	return up
 }
 
+// status is what the panel shows. A check or download in the background doesn't hide
+// an update that can be installed already.
 func (up *Updates) status() (phase updatePhase, version string) {
 	up.mu.Lock()
 	defer up.mu.Unlock()
-	return up.phase, up.version
-}
-
-func (up *Updates) set(phase updatePhase) {
-	up.mu.Lock()
-	up.phase = phase
-	if phase != updateError {
-		up.err = ""
+	switch {
+	case up.look != nil && (up.waiting == "" || up.installing):
+		if up.look.downloading != "" {
+			return updateDownloading, up.look.downloading
+		}
+		return updateChecking, ""
+	case up.installing:
+		return updateInstalling, up.waiting
+	case up.waiting != "":
+		return updateReady, up.waiting
+	case up.failed:
+		return updateError, ""
 	}
-	up.mu.Unlock()
-	up.onChange()
+	return updateIdle, ""
 }
 
 // run checks shortly after launch, then once a day. Hourly ticks compare
@@ -98,104 +139,146 @@ func (up *Updates) reportLastInstall() {
 	}
 	if r.Success {
 		core.Log("event", "update-complete", "version", r.Version)
-		core.Notify(appName, "Updated to version "+r.Version)
+		up.notify(appName, "Updated to version "+r.Version)
 		return
 	}
 	core.Log("event", "update-error", "phase", "native-"+r.Phase, "version", r.Version, "error", r.Message)
-	core.Notify(appName, fmt.Sprintf("Update to %s failed during %s: %s", r.Version, r.Phase, truncate(r.Message, 100)))
+	up.notify(appName, fmt.Sprintf("Update to %s failed during %s: %s", r.Version, r.Phase, truncate(r.Message, 100)))
 }
 
-// check looks for a new version and downloads it. manual also reports
-// "up to date" and errors.
+// check looks for a new version and downloads it, also while an older one waits to be
+// installed. manual also reports "up to date" and errors.
 func (up *Updates) check(manual bool) {
-	// Claim the check under the lock: panel actions arrive on separate goroutines, and
-	// two checks at once would share the manifest and the download files.
 	up.mu.Lock()
-	if up.phase != updateIdle && up.phase != updateError {
+	if up.installing {
 		up.mu.Unlock()
 		return
 	}
-	up.phase, up.err = updateChecking, ""
-	up.lastCheck = time.Now()
+	if up.look != nil {
+		up.look.manual = up.look.manual || manual // the one in progress answers the click
+		up.mu.Unlock()
+		return
+	}
+	r := up.startLook(manual)
+	up.mu.Unlock()
+	up.runLook(r)
+}
+
+// startLook claims the check; the caller holds up.mu, has seen that up.look is nil, and
+// calls runLook next. Panel actions arrive on separate goroutines, and two checks at
+// once would share the manifest and the download files.
+func (up *Updates) startLook(manual bool) *updateRun {
+	r := &updateRun{manual: manual, done: make(chan struct{})}
+	r.ctx, r.cancelCheck = context.WithCancelCause(context.Background())
+	up.look, up.failed, up.lastCheck = r, false, time.Now()
+	return r
+}
+
+func (up *Updates) runLook(r *updateRun) {
+	defer close(r.done)
+	defer r.cancelCheck(nil)
+	up.onChange()
+	step, err := up.fetch(r)
+	waiting := ""
+	if up.u != nil {
+		waiting = up.u.Waiting()
+	}
+
+	up.mu.Lock()
+	before := up.waiting
+	up.look, up.waiting, up.failed = nil, waiting, err != nil
+	manual, installing := r.manual, up.installing
+	up.mu.Unlock()
+	if err != nil {
+		core.Log("event", "update-error", "phase", step, "manual", manual, "error", err.Error())
+	}
+	up.onChange()
+
+	switch {
+	case installing: // install goes on with whatever is waiting now
+	case err != nil && manual:
+		up.notify(appName, "Update check failed: "+truncate(err.Error(), 120))
+	case waiting != "" && waiting != before:
+		up.notify(appName, fmt.Sprintf(`Version %s is ready. Choose "Install" in the panel.`, waiting))
+	case waiting == "" && manual:
+		up.notify(appName, fmt.Sprintf("You're up to date (%s)", up.info.Version))
+	}
+}
+
+// fetch checks for a new version and downloads it. step is where an error happened.
+func (up *Updates) fetch(r *updateRun) (step string, err error) {
+	step = "check"
+	if up.u == nil {
+		return step, errors.New("can't read version.json")
+	}
+	res, err := up.u.Check(r.ctx)
+	if err != nil {
+		return step, err
+	}
+	up.mu.Lock()
+	manual := r.manual
+	up.mu.Unlock()
+	core.Log("event", "update-check", "manual", manual, "current", up.info.Version, "latest", res.Version,
+		"available", res.Available, "alreadyDownloaded", res.Ready)
+	if !res.Available || res.Ready {
+		return step, nil
+	}
+	step = "download"
+	up.mu.Lock()
+	r.downloading = res.Version
 	up.mu.Unlock()
 	up.onChange()
-	current := ""
-	if up.u != nil {
-		current = up.u.Info.Version
+	started := time.Now()
+	if err := up.u.Download(context.Background()); err != nil {
+		return step, err
 	}
-	phase := "check"
-	fail := func(err error) {
-		core.Log("event", "update-error", "phase", phase, "manual", manual, "error", err.Error())
-		up.mu.Lock()
-		up.err = err.Error()
-		up.mu.Unlock()
-		up.set(updateError)
-		if manual {
-			core.Notify(appName, "Update check failed: "+truncate(err.Error(), 120))
-		}
-	}
-	if up.u == nil {
-		fail(fmt.Errorf("can't read version.json"))
-		return
-	}
-
-	res, err := up.u.Check(context.Background())
-	if err != nil {
-		fail(err)
-		return
-	}
-	core.Log("event", "update-check", "manual", manual, "current", current, "latest", res.Version,
-		"available", res.Available, "alreadyDownloaded", res.Ready)
-	if !res.Available {
-		up.set(updateIdle)
-		if manual {
-			core.Notify(appName, fmt.Sprintf("You're up to date (%s)", up.u.Info.Version))
-		}
-		return
-	}
-	up.mu.Lock()
-	up.version = res.Version
-	up.mu.Unlock()
-	if !res.Ready {
-		phase = "download"
-		up.set(updateDownloading)
-		started := time.Now()
-		if err := up.u.Download(context.Background()); err != nil {
-			fail(err)
-			return
-		}
-		core.Log("event", "update-download", "version", res.Version, "seconds", int(time.Since(started).Seconds()))
-	}
-	up.set(updateReady)
-	core.Notify(appName, fmt.Sprintf(`Version %s is ready. Choose "Install" in the panel.`, res.Version))
+	core.Log("event", "update-download", "version", res.Version, "seconds", int(time.Since(started).Seconds()))
+	return step, nil
 }
 
-// install replaces the app with the downloaded version and restarts it.
+// install replaces the app with the downloaded version and restarts it. It looks for a
+// newer version first, and installs the waiting one when there is none or that fails.
 func (up *Updates) install() {
 	// Claim the install under the lock: duplicate clicks arrive on separate goroutines
 	// and must not start two helpers against the same bundle.
 	up.mu.Lock()
-	if up.phase != updateReady {
+	if up.installing || up.waiting == "" {
 		up.mu.Unlock()
 		return
 	}
-	up.phase = updateInstalling
-	version := up.version
+	up.installing = true
+	r, joined := up.look, up.look != nil
+	if !joined {
+		r = up.startLook(false)
+	}
 	up.mu.Unlock()
-	up.onChange()
-	core.Log("event", "update-install", "from", up.u.Info.Version, "to", version)
-	app.scheduler.Stop()
+	// Only ends the check: a download that has started isn't limited by it.
+	limit := time.AfterFunc(installCheckLimit, func() {
+		r.cancelCheck(fmt.Errorf("no answer within %s", installCheckLimit))
+	})
+	if joined {
+		up.onChange()
+		<-r.done
+	} else {
+		up.runLook(r)
+	}
+	limit.Stop()
+
+	_, version := up.status()
+	core.Log("event", "update-install", "from", up.info.Version, "to", version)
+	up.stopScheduler()
 	if err := up.u.Apply(); err != nil {
 		core.Log("event", "update-error", "phase", "install", "error", err.Error())
+		waiting := up.u.Waiting()
 		up.mu.Lock()
-		up.err = err.Error()
+		up.installing, up.waiting, up.failed = false, waiting, true
 		up.mu.Unlock()
-		up.set(updateError)
-		core.Notify(appName, "Couldn't install the update: "+truncate(err.Error(), 120))
-		app.scheduler.Run()
+		up.onChange()
+		up.notify(appName, "Couldn't install the update: "+truncate(err.Error(), 120))
+		up.runScheduler()
 		return
 	}
-	quit() // the helper waits for this app to exit, then swaps it and relaunches
+	up.quit() // the helper waits for this app to exit, then swaps it and relaunches
 }
 
 func truncate(s string, n int) string {

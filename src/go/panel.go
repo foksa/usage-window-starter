@@ -82,8 +82,8 @@ var loginHintEligible bool
 // decideLoginHint runs once at startup, before OpenStore creates config.json.
 func decideLoginHint() {
 	channel := ""
-	if app.updates != nil && app.updates.u != nil {
-		channel = app.updates.u.Info.Channel
+	if app.updates != nil {
+		channel = app.updates.info.Channel
 	}
 	loginHintEligible = core.LoginHintEligible(core.AppBundlePath() != "", channel)
 	_, statErr := os.Stat(core.ConfigFile)
