@@ -73,8 +73,22 @@ func loginHintDoneFile() string { return filepath.Join(HomeDir, "login-hint-done
 // LoginHintDone reports whether the login hint was already handled.
 func LoginHintDone() bool { return exists(loginHintDoneFile()) }
 
-// MarkLoginHintDone records that the login hint was handled.
-func MarkLoginHintDone() error { return writeFileAtomic(loginHintDoneFile(), nil) }
+// LoginHintEligible reports whether this build may show the login hint and write
+// its marker: it must run from a .app bundle whose channel is "stable". A missing
+// channel, including an unreadable version.json, is not eligible.
+func LoginHintEligible(inBundle bool, channel string) bool {
+	return inBundle && channel == "stable"
+}
+
+// MarkLoginHintDone records that the login hint was handled. It does nothing
+// when the build is not eligible, so dev builds cannot hide the line for a
+// stable one.
+func MarkLoginHintDone(eligible bool) error {
+	if !eligible {
+		return nil
+	}
+	return writeFileAtomic(loginHintDoneFile(), nil)
+}
 
 // LoginHintDecision says whether startup should show the panel's "Start at login
 // is off" line and whether to write the login-hint-done marker.
@@ -84,15 +98,15 @@ type LoginHintDecision struct {
 }
 
 // DecideLoginHint is the pure startup decision for the one-time login hint.
-// marker is whether login-hint-done exists; inBundle is whether the app runs from
-// a .app bundle; version is core.AppVersion; configExists is whether config.json
+// marker is whether login-hint-done exists; eligible is whether this build may
+// show the hint (see LoginHintEligible); configExists is whether config.json
 // exists already (false on a fresh install); launchAtLogin is whether the app is
 // registered to start at login.
-func DecideLoginHint(marker, inBundle bool, version string, configExists, launchAtLogin bool) LoginHintDecision {
+func DecideLoginHint(marker, eligible, configExists, launchAtLogin bool) LoginHintDecision {
 	switch {
 	case marker:
 		return LoginHintDecision{}
-	case !inBundle || version == "dev":
+	case !eligible:
 		return LoginHintDecision{}
 	case !configExists || launchAtLogin:
 		return LoginHintDecision{Mark: true}

@@ -75,13 +75,21 @@ var loginHint struct {
 	err  string
 }
 
+// loginHintEligible is worked out once at startup: only a stable build run from
+// a .app bundle may show the login hint or write its marker.
+var loginHintEligible bool
+
 // decideLoginHint runs once at startup, before OpenStore creates config.json.
 func decideLoginHint() {
+	channel := ""
+	if app.updates != nil && app.updates.u != nil {
+		channel = app.updates.u.Info.Channel
+	}
+	loginHintEligible = core.LoginHintEligible(core.AppBundlePath() != "", channel)
 	_, statErr := os.Stat(core.ConfigFile)
 	d := core.DecideLoginHint(
 		core.LoginHintDone(),
-		core.AppBundlePath() != "",
-		core.AppVersion,
+		loginHintEligible,
 		!os.IsNotExist(statErr),
 		isLaunchAtLogin(),
 	)
@@ -95,7 +103,7 @@ func decideLoginHint() {
 }
 
 func writeLoginHintDone() {
-	if err := core.MarkLoginHintDone(); err != nil {
+	if err := core.MarkLoginHintDone(loginHintEligible); err != nil {
 		core.Log("event", "login-hint-marker-error", "error", err.Error())
 	}
 }
