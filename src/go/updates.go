@@ -84,6 +84,9 @@ func newUpdates(bundle electrobun.BundlePaths, onChange func()) *Updates {
 		return up
 	}
 	up.u, up.info = u, u.Info
+	// Offer an update recorded by an earlier launch before the first check. Waiting
+	// reads only the prepared record; Apply verifies the archive before installing it.
+	up.waiting = u.Waiting()
 	core.AppVersion = u.Info.Version
 	u.HelperLog = filepath.Join(core.HomeDir, "update-helper.log")
 	u.Log = core.Log
