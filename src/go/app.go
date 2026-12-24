@@ -74,10 +74,10 @@ func runApp() error {
 		core.Notify(appName, "Replaced the old background daemon — the menu bar app now runs the checks.")
 	}
 	migrateLoginItem()
-
+	app.updates = newUpdates(bundle, refreshTray) // also sets core.AppVersion
+	decideLoginHint()                             // before OpenStore creates config.json
 	app.store = core.OpenStore()
 	app.scheduler = core.NewScheduler(app.store, refreshTray)
-	app.updates = newUpdates(bundle, refreshTray)
 
 	go startUI()
 	go drainHostMessages()

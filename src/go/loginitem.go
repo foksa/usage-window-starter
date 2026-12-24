@@ -32,7 +32,9 @@ import (
 
 // The app registers itself as an "Open at Login" item with SMAppService, so
 // macOS shows it with its own name and icon. A LaunchAgent is named after the
-// program it runs ("open", then "launcher"), because the app has no Developer ID.
+// program it runs ("open", then "launcher"). The registration follows the code
+// signature: re-signing the app with a different identity (ad-hoc to Developer
+// ID) drops it.
 
 // SMAppService.Status values.
 const (

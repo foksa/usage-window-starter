@@ -64,3 +64,39 @@ func RemoveLoginAgents() bool {
 	}
 	return found
 }
+
+// loginHintDoneFile marks that the one-time "Start at login is off" line was
+// handled, so it never comes back. It's its own file: Settings and older versions
+// rewrite config.json and state.json.
+func loginHintDoneFile() string { return filepath.Join(HomeDir, "login-hint-done") }
+
+// LoginHintDone reports whether the login hint was already handled.
+func LoginHintDone() bool { return exists(loginHintDoneFile()) }
+
+// MarkLoginHintDone records that the login hint was handled.
+func MarkLoginHintDone() error { return writeFileAtomic(loginHintDoneFile(), nil) }
+
+// LoginHintDecision says whether startup should show the panel's "Start at login
+// is off" line and whether to write the login-hint-done marker.
+type LoginHintDecision struct {
+	Show bool
+	Mark bool
+}
+
+// DecideLoginHint is the pure startup decision for the one-time login hint.
+// marker is whether login-hint-done exists; inBundle is whether the app runs from
+// a .app bundle; version is core.AppVersion; configExists is whether config.json
+// exists already (false on a fresh install); launchAtLogin is whether the app is
+// registered to start at login.
+func DecideLoginHint(marker, inBundle bool, version string, configExists, launchAtLogin bool) LoginHintDecision {
+	switch {
+	case marker:
+		return LoginHintDecision{}
+	case !inBundle || version == "dev":
+		return LoginHintDecision{}
+	case !configExists || launchAtLogin:
+		return LoginHintDecision{Mark: true}
+	default:
+		return LoginHintDecision{Show: true}
+	}
+}
